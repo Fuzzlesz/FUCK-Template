@@ -3,7 +3,7 @@
 #include "TEMPLATE-HUD.h"  // Needed to toggle the HUD widgets
 
 // A template for a sidebar configuration menu, a page in the FUCK menu.
-// It derives from FUCK::ITool to use OnClose (saving when the page is closed) and OnAsyncInput (watching for its hotkey in
+// It derives from FUCK::ITool to use OnClose (aborting an unfinished hotkey bind) and OnAsyncInput (watching for its hotkey in
 // gameplay). A page that only draws doesn't need a class like this: see FUCK::SimpleTool in FUCK_API.h.
 class MenuToolTemplate :
 	public FUCK::ITool,
@@ -39,8 +39,9 @@ private:
 	// Helper to push the boolean state to the actual widgets
 	void ApplyWidgetState();
 
-	// Saves the settings (not the hotkey). Called by OnClose, and by the hotkey, which toggles the widgets in gameplay
+	// Saves settings or keybinds immediately when changed
 	void SaveSettings() const;
+	void SaveKeybinds() const;
 
 	Values _values;
 

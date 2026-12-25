@@ -46,11 +46,15 @@ void MenuToolTemplate::SaveSettings() const
 	FUCK::PluginSettings().Save(SETTINGS, _values);
 }
 
+void MenuToolTemplate::SaveKeybinds() const
+{
+	FUCK::PluginSettings().SaveKeybinds([this](CSimpleIniA& ini) { TOGGLE_KEYS.Save(ini, _toggleHotkey); });
+}
+
 void MenuToolTemplate::OnClose()
 {
-	// Triggered automatically when the user clicks away from this tool or closes the menu
-	SaveSettings();
-	FUCK::PluginSettings().SaveKeybinds([this](CSimpleIniA& ini) { TOGGLE_KEYS.Save(ini, _toggleHotkey); });
+	// Clear local binding state if the user switches tools or closes the menu mid-bind
+	FUCK::AbortManagedHotkey(_toggleHotkey);
 }
 
 bool MenuToolTemplate::OnAsyncInput(const void* e)
@@ -58,22 +62,20 @@ bool MenuToolTemplate::OnAsyncInput(const void* e)
 	// 1. If we are actively assigning a hotkey in the FUCK menu, intercept the input for binding.
 	if (_toggleHotkey.isBinding) {
 		if (FUCK::UpdateManagedHotkey(e, _toggleHotkey)) {
+			SaveKeybinds();
 			return true;  // Input absorbed by the binder
 		}
 	}
 	// 2. Otherwise, if normal gameplay is happening, check if the user pressed the hotkey.
-	else if (!FUCK::IsMenuOpen()) {
+	else if (!FUCK::IsMenuOpen() &&
+	         !(FUCK::GetInputCaptureState() & (FUCK::InputCaptureState::kGameInput | FUCK::InputCaptureState::kTextInput))) {
 		if (FUCK::ProcessManagedHotkey(e, _toggleHotkey)) {
-			if (_toggleHotkey.wasTriggered) {
-				// Toggle visibility
-				_values.showWidgets = !_values.showWidgets;
-				ApplyWidgetState();
+			// Toggle visibility
+			_values.showWidgets = !_values.showWidgets;
+			ApplyWidgetState();
+			SaveSettings();
 
-				// Save instantly so the change persists even if the user never opens the FUCK menu
-				SaveSettings();
-
-				return true;
-			}
+			return true;
 		}
 	}
 	return false;
@@ -90,9 +92,10 @@ void MenuToolTemplate::Draw()
 	FUCK::Separator();
 	FUCK::Spacing();
 
-	// Toggles the widgets instantly when clicked
+	// Toggles and saves immediately when clicked
 	if (FUCK::Checkbox("$TEMPL_ShowWidgets"_T, &_values.showWidgets)) {
 		ApplyWidgetState();
+		SaveSettings();
 	}
 
 	FUCK::Spacing(2);
@@ -118,10 +121,15 @@ void MenuToolTemplate::Draw()
 	FUCK::Spacing();
 
 	FUCK::SliderFloat("$TEMPL_FeatureIntensity"_T, &_values.featureValue, 0.0f, 100.0f, "%.1f");
+	if (FUCK::IsItemDeactivatedAfterEdit()) {
+		SaveSettings();
+	}
 
 	// Combo boxes require an array of const char* for the items
 	const char* types[] = { "$TEMPL_OptionA"_T, "$TEMPL_OptionB"_T, "$TEMPL_OptionC"_T };
-	FUCK::Combo("$TEMPL_FeatureType"_T, &_values.selectedType, types, 3);
+	if (FUCK::Combo("$TEMPL_FeatureType"_T, &_values.selectedType, types, 3)) {
+		SaveSettings();
+	}
 
 	if (!_values.showWidgets) {
 		FUCK::EndDisabled();
@@ -134,5 +142,7 @@ void MenuToolTemplate::Draw()
 		_values = {};           // Every setting back to its default
 		_toggleHotkey.Clear();  // Clears all mapped keys/modifiers for this hotkey
 		ApplyWidgetState();
+		SaveSettings();
+		SaveKeybinds();
 	}
 }
